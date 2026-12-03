@@ -4,5 +4,6 @@
 #define CPU_H
 
 double getCpuUsage(int pid);
+double getOverallCpuUsage();
 
 #endif

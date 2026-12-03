@@ -1,8 +1,12 @@
+
 #include "cpu.h"
 #include <fstream>
 #include <sstream>
 #include <map>
 #include <string>
+#include <chrono>
+#include <thread>
+#include <utility>
 
 using namespace std;
 
@@ -24,7 +28,6 @@ unsigned long long getSystemCpuTime() {
     if (cpu != "cpu")
         return 0;
 
-    // Read the first 8 CPU counters
     for (int i = 0; i < 8; i++) {
         if (!(file >> value))
             break;
@@ -53,10 +56,8 @@ unsigned long long getProcessCpuTime(int pid) {
     istringstream stream(line.substr(end + 2));
 
     string temp;
-
     unsigned long long utime, stime;
 
-    // Skip fields 4 to 13
     for (int i = 0; i < 10; i++) {
         if (!(stream >> temp))
             return 0;
@@ -93,3 +94,41 @@ double getCpuUsage(int pid) {
 
     return (double)processDiff / systemDiff * 100.0;
 }
+
+double getOverallCpuUsage() {
+    auto readCpu = []() {
+        ifstream file("/proc/stat");
+
+        string cpu;
+        unsigned long long user, nice, system, idle;
+        unsigned long long iowait, irq, softirq, steal;
+
+        if (!(file >> cpu >> user >> nice >> system >> idle
+                   >> iowait >> irq >> softirq >> steal)) {
+            return pair<unsigned long long, unsigned long long>{0, 0};
+        }
+
+        unsigned long long total =
+            user + nice + system + idle + iowait +
+            irq + softirq + steal;
+
+        unsigned long long idleTotal = idle + iowait;
+
+        return make_pair(total, idleTotal);
+    };
+
+    auto first = readCpu();
+
+    this_thread::sleep_for(chrono::seconds(1));
+
+    auto second = readCpu();
+
+    unsigned long long totalDiff = second.first - first.first;
+    unsigned long long idleDiff = second.second - first.second;
+
+    if (totalDiff == 0)
+        return 0.0;
+
+    return 100.0 * (totalDiff - idleDiff) / totalDiff;
+}
+
